@@ -11,7 +11,11 @@ wheels/
 
 # actual data
 data/
+database/
 .env
+
+# RS proxy artifacts (generated). Source databases are not written here.
+output/
 
 # daily_run.py logs
 logs/
@@ -35,8 +39,6 @@ agentic/
 execution/alpaca_live.py
 
 #in progress
-machine_learning/
-
 screens/
 
 .dockerignore
