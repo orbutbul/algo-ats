@@ -640,12 +640,20 @@ class EdgarStore:
         self.con.close()
 
     def status_of(self, ticker: str) -> dict[str, Any] | None:
-        row = self.con.execute(
-            "SELECT * FROM ingest_status WHERE ticker = ?", [ticker]
-        ).fetchdf()
-        if row.empty:
+        cur = self.con.execute(
+            """
+            SELECT ticker, cik, status, detail, revenue_tag, eps_tag, ni_tag, gp_tag, oi_tag,
+                   n_quarters, n_with_revenue, n_with_eps, n_with_npm, facts_bytes,
+                   last_attempt, last_success, attempts
+            FROM ingest_status WHERE ticker = ?
+            """,
+            [ticker],
+        )
+        cols = [d[0] for d in cur.description]
+        row = cur.fetchone()
+        if row is None:
             return None
-        return row.iloc[0].to_dict()
+        return dict(zip(cols, row))
 
     def should_skip(self, ticker: str, force: bool, refresh_days: int | None) -> bool:
         if force:
@@ -920,12 +928,20 @@ def run_collect(args: argparse.Namespace) -> int:
                     flush=True,
                 )
     finally:
-        # Always print summary groups even on stop.
+        # Always print summary groups even on stop (no pandas required).
         print("\n=== ingest_status counts ===", flush=True)
         try:
-            print(store.con.execute("SELECT * FROM v_status_counts").fetchdf().to_string(index=False), flush=True)
+            rows = store.con.execute("SELECT status, n_tickers FROM v_status_counts").fetchall()
+            for status, n in rows:
+                print(f"  {status}: {n}", flush=True)
             print("\n=== missing / non-ok groups (sample) ===", flush=True)
-            print(store.con.execute("SELECT * FROM v_missing_groups").fetchdf().to_string(index=False), flush=True)
+            rows = store.con.execute(
+                "SELECT status, n_tickers, sample_tickers FROM v_missing_groups"
+            ).fetchall()
+            if not rows:
+                print("  (none)", flush=True)
+            for status, n, sample in rows:
+                print(f"  {status}: {n} e.g. {sample}", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"(summary query failed: {e})", flush=True)
         store.close()
